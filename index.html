@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C++ Решатель задач (Groq)</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--tx:#14171c;--mut:#5d6674;--ac:#2563eb;--bd:#dfe3ea;--ed:#0f172a;--edtx:#e2e8f0;--err:#dc2626;--ok:#16a34a}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--card:#171b22;--tx:#e8ebf0;--mut:#99a3b3;--ac:#5b8def;--bd:#2a313c;--ed:#0a0d12;--err:#f87171;--ok:#4ade80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--bd);background:var(--card);flex-wrap:wrap}
+h1{font-size:18px;margin:0;flex:1}
+button,select,input{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:8px;padding:7px 12px}
+button{cursor:pointer}
+#go{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600;padding:10px 22px;font-size:16px}
+#go:disabled{opacity:.6;cursor:wait}
+main{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px 20px;max-width:1300px;margin:0 auto}
+@media (max-width:850px){main{grid-template-columns:1fr}}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.pane{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--bd);border-radius:12px;overflow:hidden}
+.pane h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0;padding:8px 12px;border-bottom:1px solid var(--bd);display:flex;justify-content:space-between;gap:8px}
+textarea,pre{margin:0;border:0;outline:0;width:100%;padding:12px;font:14px/1.5 Consolas,Menlo,"DejaVu Sans Mono",monospace;resize:vertical;background:var(--card);color:var(--tx)}
+textarea{min-height:90px}
+#task{min-height:150px;font-family:"Segoe UI",system-ui,sans-serif;font-size:15px}
+#code{background:var(--ed);color:var(--edtx);min-height:300px;tab-size:4}
+pre{overflow:auto;white-space:pre-wrap;word-break:break-word;min-height:60px;max-height:320px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.e{color:var(--err)}.o{color:var(--ok)}
+small{color:var(--mut);font-weight:400;text-transform:none;letter-spacing:0}
+#verdict{font-weight:700;font-size:16px;padding:10px 14px}
+#expl{padding:12px;white-space:pre-wrap}
+dialog{border:1px solid var(--bd);border-radius:12px;background:var(--card);color:var(--tx);max-width:460px}
+dialog input{width:100%;margin:8px 0}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>C++ Решатель задач</h1>
+  <select id="std"><option>c++17</option><option>c++20</option><option>c++14</option><option>c++11</option></select>
+  <button id="go">▶ Решить</button>
+</header>
+<main>
+  <div class="col">
+    <div class="pane"><h2>Условие задачи</h2>
+      <textarea id="task" placeholder="Дано натуральное число N. Найдите сумму всех его цифр."></textarea></div>
+    <div class="two">
+      <div class="pane"><h2>Ввод</h2><textarea id="tin" spellcheck="false" placeholder="58321"></textarea></div>
+      <div class="pane"><h2>Ожидаемый вывод <small>(необязательно)</small></h2><textarea id="tout" spellcheck="false" placeholder="19"></textarea></div>
+    </div>
+    <div class="pane"><h2>Ход решения</h2><pre id="log">Введите условие и пример, нажмите «Решить».</pre></div>
+  </div>
+  <div class="col">
+    <div class="pane"><h2>Результат</h2><div id="verdict">—</div></div>
+    <div class="pane"><h2>Решение на C++ <small>можно править</small></h2><textarea id="code" spellcheck="false"></textarea></div>
+    <button id="rerun">▶ Запустить код вручную на этом вводе</button>
+    <div class="pane"><h2>Вывод программы <small id="meta"></small></h2><pre id="out"></pre></div>
+    <div class="pane"><h2>Объяснение</h2><div id="expl"></div></div>
+  </div>
+</main>
+
+<script>
+var $=function(i){return document.getElementById(i)};
+// ВСТАВЬТЕ СВОЙ API-КЛЮЧ Groq МЕЖДУ КАВЫЧКАМИ (получить: console.groq.com/keys)
+var API_KEY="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";
+var MODEL="openai/gpt-oss-120b",MAX_TRIES=4;
+["task","tin","tout","code"].forEach(function(id){
+  var el=$(id),v=localStorage.getItem("cs_"+id);if(v)el.value=v;
+  el.addEventListener("input",function(){localStorage.setItem("cs_"+id,el.value)});
+});
+if(!$("task").value){$("task").value="Дано натуральное число N. Найдите сумму всех его цифр.";$("tin").value="58321";$("tout").value="19"}
+
+// --- лог ---
+function log(t,c){var s=document.createElement("div");if(c)s.className=c;s.textContent=t;$("log").appendChild(s);$("log").scrollTop=1e9}
+function verdict(t,c){var v=$("verdict");v.textContent=t;v.className=c||""}
+function norm(s){return String(s||"").replace(/\r/g,"").split("\n").map(function(l){return l.trim()}).join("\n").trim()}
+
+// --- компилятор ---
+async function viaWandbox(src,inp,std){
+  var r=await fetch("https://wandbox.org/api/compile.json",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({compiler:"gcc-head",code:src,stdin:inp,"compiler-option-raw":"-std="+std+"\n-O2",save:false})});
+  if(!r.ok)throw new Error("Wandbox HTTP "+r.status);
+  var d=await r.json();
+  return {compileErr:d.compiler_error||"",out:d.program_output||"",err:d.program_error||"",status:String(d.status||"0"),via:"Wandbox · GCC"};
+}
+async function viaGodbolt(src,inp,std){
+  var r=await fetch("https://godbolt.org/api/compiler/g132/compile",{method:"POST",
+    headers:{"Content-Type":"application/json","Accept":"application/json"},
+    body:JSON.stringify({source:src,options:{userArguments:"-std="+std+" -O2",executeParameters:{stdin:inp,args:[]},compilerOptions:{executorRequest:true},filters:{execute:true}}})});
+  if(!r.ok)throw new Error("Godbolt HTTP "+r.status);
+  var d=await r.json(),j=function(a){return (a||[]).map(function(x){return x.text}).join("\n")},b=d.buildResult||{};
+  if(b.code&&b.code!==0)return {compileErr:j(b.stderr)||"ошибка компиляции",out:"",err:"",status:"1",via:"Godbolt · GCC"};
+  return {compileErr:"",out:j(d.stdout),err:j(d.stderr),status:String(d.code),via:"Godbolt · GCC"};
+}
+async function compileRun(src,inp,std){
+  try{return await viaWandbox(src,inp,std)}
+  catch(e1){
+    try{return await viaGodbolt(src,inp,std)}
+    catch(e2){throw new Error("Онлайн-компилятор недоступен. Проверьте интернет. ("+e1.message+"; "+e2.message+")")}
+  }
+}
+function showRun(r){
+  var o=$("out");o.textContent="";
+  function add(t,c){if(!t)return;var s=document.createElement("span");if(c)s.className=c;s.textContent=t;o.appendChild(s)}
+  add(r.compileErr,"e");add(r.out);add(r.err,"e");
+  if(!o.textContent)o.textContent="(пустой вывод)";
+  $("meta").textContent=r.via;
+}
+
+// --- Claude ---
+async function ask(messages){
+  var key=API_KEY;
+  if(!key||key.indexOf("ВСТАВЬТЕ")===0)throw new Error("В файле не вписан API-ключ. Откройте файл в блокноте и вставьте ключ в строку API_KEY.");
+  var sys="Ты решаешь олимпиадные задачи на C++. Читай ввод из stdin через cin/scanf, выводи в stdout, без лишних подсказок и текста в выводе. Формат ответа: 1) краткое объяснение идеи (2–4 предложения, по-русски); 2) один полный компилируемый код в блоке ```cpp. Учитывай ограничения и крайние случаи из условия.";
+  var r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{
+    "Content-Type":"application/json","Authorization":"Bearer "+key},
+    body:JSON.stringify({model:MODEL,max_tokens:4000,messages:[{role:"system",content:sys}].concat(messages)})});
+  if(!r.ok){var t="";try{var e=await r.json();t=(e.error&&e.error.message)||e.error||JSON.stringify(e)}catch(x){}throw new Error("Groq API "+r.status+": "+t)}
+  var d=await r.json();
+  return d.choices[0].message.content||"";
+}
+function parse(text){
+  var m=text.match(/```(?:cpp|c\+\+)?\s*\n([\s\S]*?)```/i);
+  return {code:m?m[1].trim():"",expl:text.replace(/```[\s\S]*?```/g,"").trim()};
+}
+
+// --- главный цикл ---
+$("go").onclick=async function(){
+  var task=$("task").value.trim(),inp=$("tin").value,exp=$("tout").value,std=$("std").value,btn=$("go");
+  if(!task){alert("Введите условие задачи");return}
+  btn.disabled=true;btn.textContent="Решаю…";$("log").textContent="";$("out").textContent="";$("expl").textContent="";
+  verdict("Работаю…");
+  var msgs=[{role:"user",content:"Условие задачи:\n"+task+"\n\nПример входных данных:\n"+inp+(exp.trim()?"\n\nОжидаемый вывод на этом примере:\n"+exp:"")+"\n\nСтандарт: "+std}];
+  try{
+    for(var i=1;i<=MAX_TRIES;i++){
+      log("Попытка "+i+": Groq пишет решение…");
+      var text=await ask(msgs),p=parse(text);
+      msgs.push({role:"assistant",content:text});
+      if(!p.code){log("Код не найден в ответе.","e");msgs.push({role:"user",content:"Пришли полный код в блоке ```cpp."});continue}
+      $("code").value=p.code;localStorage.setItem("cs_code",p.code);$("expl").textContent=p.expl;
+      log("Компиляция и запуск…");
+      var r=await compileRun(p.code,inp,std);showRun(r);
+      if(r.compileErr&&r.status!=="0"&&!r.out){
+        log("Ошибка компиляции, отправляю на исправление.","e");
+        msgs.push({role:"user",content:"Ошибка компиляции:\n"+r.compileErr+"\nИсправь и пришли полный код."});continue;
+      }
+      if(r.status!=="0"){
+        log("Ошибка выполнения (код "+r.status+").","e");
+        msgs.push({role:"user",content:"Программа упала (код "+r.status+"). stderr:\n"+r.err+"\nИсправь и пришли полный код."});continue;
+      }
+      if(!exp.trim()){log("Запущено без ошибок (ожидаемый вывод не задан).","o");verdict("✓ Запущено. Вывод: "+norm(r.out).slice(0,80),"o");return}
+      if(norm(r.out)===norm(exp)){log("Вывод совпал с ожидаемым.","o");verdict("✓ Верно: вывод совпал с ожидаемым","o");return}
+      log("Вывод не совпал: получено «"+norm(r.out).slice(0,60)+"».","e");
+      msgs.push({role:"user",content:"На примере программа вывела:\n"+r.out+"\nОжидалось:\n"+exp+"\nНайди ошибку и пришли исправленный полный код."});
+    }
+    verdict("✗ Не удалось получить верный вывод за "+MAX_TRIES+" попыток","e");
+  }catch(e){log(e.message,"e");verdict("Ошибка: "+e.message,"e")}
+  finally{btn.disabled=false;btn.textContent="▶ Решить"}
+};
+
+$("rerun").onclick=async function(){
+  $("out").textContent="Запуск…";
+  try{var r=await compileRun($("code").value,$("tin").value,$("std").value);showRun(r);
+    if($("tout").value.trim()&&!r.compileErr)verdict(norm(r.out)===norm($("tout").value)?"✓ Вывод совпал с ожидаемым":"✗ Вывод не совпал",norm(r.out)===norm($("tout").value)?"o":"e")}
+  catch(e){$("out").textContent=e.message}
+};
+</script>
+</body>
+</html>
